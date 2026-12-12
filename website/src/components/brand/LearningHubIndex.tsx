@@ -23,9 +23,16 @@ import {
 } from "@primer/react-brand";
 
 import styles from "./styles/learning-hub-copilot-app.module.css";
+import {
+  CatalogResourceSizeControl,
+  CATALOG_RESOURCE_SIZE_OPTIONS,
+  DEFAULT_CATALOG_RESOURCE_SIZE,
+  type CatalogResourceSize,
+} from "./CatalogResourceSizeControl";
 import { DuckIcon } from "./DuckIcon";
 import { LearningHubIcon } from "./LearningHubIcon";
 import { PageShell } from "./PageShell";
+import { useCatalogPageFocus } from "./useCatalogPageFocus";
 import { ScrambleText } from "./ScrambleText";
 import { pageHref } from "./pageHref";
 import type { SearchItem } from "./searchIndex";
@@ -149,6 +156,14 @@ const recommendedCards = [
       "Explore the GitHub Copilot app — a control center for directing multiple agents in parallel. Perfect for agent-native development and parallel work with isolated worktrees.",
   },
   {
+    id: "app-course",
+    page: "learning-hub/app-for-beginners",
+    labels: [] as string[],
+    title: "Copilot app for Beginners",
+    description:
+      "Work through eight chapters on sessions, worktrees, context, development workflows, skills, MCP, canvases, and automations. Use the course sample to practice each step.",
+  },
+  {
     id: "reference",
     page: "github-copilot-terminology-glossary",
     labels: [] as string[],
@@ -192,9 +207,9 @@ const recommendedCards = [
     id: "workshop",
     page: "copilot-workshops",
     labels: [] as string[],
-    title: "Workshop",
+    title: "Workshops",
     description:
-      "Prefer to learn by building? Work through Hands-on with GitHub Copilot's agents — a hands-on workshop with four harnesses (VS Code, Copilot CLI, Copilot app, and cloud agent) built around a shared Tailspin Toys backlog.",
+      "Prefer to learn by building? Start with First Steps with GitHub Copilot to build and ship a Space Quiz in VS Code, Copilot CLI, or the Copilot app. Then explore Real-World Development with GitHub Copilot using a shared Tailspin Toys backlog.",
   },
 ];
 
@@ -228,6 +243,7 @@ function LearningHubIndexBody({
 }) {
   const { colorMode } = useTheme();
   const [currentPage, setCurrentPage] = useState(1);
+  const focusCatalogPage = useCatalogPageFocus();
   const [searchTerm, setSearchTerm] = useState("");
   const [heroSearchFocused, setHeroSearchFocused] = useState(false);
   const [heroActiveIndex, setHeroActiveIndex] = useState(-1);
@@ -285,6 +301,9 @@ function LearningHubIndexBody({
 
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
+  const [pageSize, setPageSize] = useState<CatalogResourceSize>(
+    DEFAULT_CATALOG_RESOURCE_SIZE,
+  );
 
   const filteredEntries = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -406,7 +425,6 @@ function LearningHubIndexBody({
   const activeFilterCount = filters.topic.length + filters.kind.length;
   const hasActiveFilters = activeFilterCount > 0;
 
-  const pageSize = 6;
   const pageCount = Math.max(1, Math.ceil(sortedEntries.length / pageSize));
   const page = Math.min(currentPage, pageCount);
   const visibleEntries = sortedEntries.slice(
@@ -416,7 +434,7 @@ function LearningHubIndexBody({
 
   return (
     <>
-      <Box className={styles.hero}>
+      <Box className={clsx(styles.hero, "heading-texture")}>
         <div className={styles.heroInner}>
           <div className={styles.heroTop}>
             <span className={styles.heroIcon} aria-hidden="true">
@@ -661,6 +679,7 @@ function LearningHubIndexBody({
 
       <Section
         id="catalog"
+        tabIndex={-1}
         className={styles.catalogSection}
         paddingBlockStart="none"
         paddingBlockEnd="none"
@@ -669,42 +688,55 @@ function LearningHubIndexBody({
           <Heading as="h2" size="5" className={styles.recommendedTitle}>
             Articles
           </Heading>
-          <div className={styles.sortControl}>
-            <span className={styles.sortLabel}>Sort by:</span>
-            <details className={styles.sortMenu}>
-              <summary className={styles.sortTrigger}>
-                {sortOrder === "newest" ? "Newest" : "Oldest"}
-                <ChevronDownIcon size={16} className={styles.sortChevron} />
-              </summary>
-              <div className={styles.sortOverlay} role="menu">
-                {(["newest", "oldest"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={sortOrder === value}
-                    className={clsx(
-                      styles.sortOption,
-                      sortOrder === value && styles.sortOptionActive,
-                    )}
-                    onClick={(event) => {
-                      setSortOrder(value);
-                      setCurrentPage(1);
-                      event.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
-                    }}
-                  >
-                    {value === "newest" ? "Newest" : "Oldest"}
-                    <CheckIcon
-                      size={16}
-                      className={styles.sortOptionCheck}
-                      aria-hidden={sortOrder !== value}
-                    />
-                  </button>
-                ))}
-              </div>
-            </details>
+          <div className={styles.catalogTools}>
+            <div className={styles.sortControl}>
+              <span className={styles.sortLabel}>Sort by:</span>
+              <details className={styles.sortMenu}>
+                <summary className={styles.sortTrigger}>
+                  {sortOrder === "newest" ? "Newest" : "Oldest"}
+                  <ChevronDownIcon size={16} className={styles.sortChevron} />
+                </summary>
+                <div className={styles.sortOverlay} role="menu">
+                  {(["newest", "oldest"] as const).map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={sortOrder === value}
+                      className={clsx(
+                        styles.sortOption,
+                        sortOrder === value && styles.sortOptionActive,
+                      )}
+                      onClick={(event) => {
+                        setSortOrder(value);
+                        setCurrentPage(1);
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                      }}
+                    >
+                      {value === "newest" ? "Newest" : "Oldest"}
+                      <CheckIcon
+                        size={16}
+                        className={styles.sortOptionCheck}
+                        aria-hidden={sortOrder !== value}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </details>
+            </div>
+            <div className={styles.toolbarDivider} aria-hidden="true" />
+            <CatalogResourceSizeControl
+              ariaLabel="Articles per page"
+              value={pageSize}
+              options={CATALOG_RESOURCE_SIZE_OPTIONS}
+              styles={styles}
+              onChange={(value) => {
+                setPageSize(value);
+                setCurrentPage(1);
+              }}
+            />
           </div>
           <button
             type="button"
@@ -843,7 +875,9 @@ function LearningHubIndexBody({
             currentPage={page}
             onPageChange={(e, n) => {
               e.preventDefault();
+              if (n === page) return;
               setCurrentPage(n);
+              focusCatalogPage();
             }}
           />
         </Stack>

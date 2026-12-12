@@ -427,7 +427,7 @@ CLI settings use **camelCase** naming. Key settings added in recent releases:
 | `extension_mode` | Control extensibility (agent tools and plugins) |
 | `continueOnAutoMode` | Automatically switch to the auto model on rate limit instead of pausing |
 | `proxy` | HTTP(S) proxy URL for all outbound CLI requests (e.g., `http://proxy.example.com:8080`) |
-| `sessionLimits` | Restrict credit or turn usage for a session; limits apply across the current conversation and reset on `/clear` |
+| `sessionLimits` | Restrict credit or turn usage for a session; limits apply across the current conversation and reset on `/clear`; the session-wide `--max-ai-credits` limit also counts credits spent by subagents and credits used before a resumed session |
 | `stayInAutopilot` | Keep the CLI in autopilot mode after an autopilot task completes, instead of returning to interactive mode |
 | `defaultMode` | Startup mode for new interactive sessions (e.g., `interactive`, `autopilot`, `plan`) |
 | `defaultPermissionMode` | Default approval behaviour for new interactive sessions, independent from `defaultMode` |
@@ -477,7 +477,9 @@ The `/settings` command opens an interactive dialog to browse and edit all user 
 /settings
 ```
 
-The settings dialog supports search — type to filter settings by name. Changes take effect immediately.
+The settings dashboard supports global search across settings and local resources — type to filter by name. Changes take effect immediately.
+
+To open the current session in VS Code, use `/code`.
 
 The `/settings` command and the `/model` command both support **`--repo` and `--local` flags** for explicitly scoping which layer of settings you want to view or edit:
 
@@ -916,6 +918,19 @@ copilot skill enable my-skill    # enable a specific skill
 
 See [Compatibility and Migration Notes](#compatibility-and-migration-notes) if you have scripts using the older cross-kind `copilot plugins` flags.
 
+Two flags help with unattended and privacy-sensitive runs:
+
+```bash
+copilot --trust-folder -p "Summarize this repo"   # trust the folder for a one-off prompt-mode session
+copilot --disable-client-telemetry                # turn off client telemetry uploads
+```
+
+### Terminal Appearance and Extension Preloading
+
+Use the `transparentBackground` setting in `/settings` to keep your terminal's own background and transparency while using the GitHub theme. `/settings theme` opens a live-preview theme picker, and `/settings` and `/config` share one dashboard across sessions.
+
+For local CLI sessions, the repeatable `--extension-preload` flag loads trusted Node.js modules before extensions start.
+
 ### The `/config` Sidebar
 
 Run `/config` to open a dedicated sidebar configuration screen inside the CLI, giving you a browsable view of your active settings without leaving the terminal session or hand-editing `config.json`:
@@ -926,7 +941,37 @@ Run `/config` to open a dedicated sidebar configuration screen inside the CLI, g
 
 ### Sandbox Network Allow/Deny Rules
 
-`/sandbox` supports per-host network allow/deny rules that layer on top of your configured upstream proxy, instead of replacing it. This lets you permit or block specific hosts for sandboxed commands without reconfiguring your whole proxy setup — useful when a sandboxed build or test needs to reach one extra domain (like a package registry mirror) while keeping the rest of your network policy intact.
+`/sandbox` supports per-host network allow/deny rules that layer on top of your configured upstream proxy, instead of replacing it. This lets you permit or block specific hosts for sandboxed commands without reconfiguring your whole proxy setup — useful when a sandboxed build or test needs to reach one extra domain (like a package registry mirror) while keeping the rest of your network policy intact. Host rules accept IPv4/IPv6 CIDR ranges (for example, a private subnet), and filesystem deny rules accept glob patterns. A **Sandbox extensions** setting runs extension processes inside the sandbox too, and on Windows `sandbox.userPolicy.filesystem.enumeratePaths` in `settings.json` grants enumerate-only access to directories. Windows sandboxes allow package queries by default; set `sandbox.userPolicy.capabilities` to `[]` to opt out. On macOS, `sandbox.userPolicy.seatbelt.extraMachLookups` permits specific Mach service lookups without enabling Keychain access, and `/sandbox policy` shows which GitHub account sandboxed `gh` commands use. If your network uses a TLS-intercepting proxy, set `sandbox.userPolicy.network.extraCaCertificates` in user or managed settings so sandboxed commands trust your custom CA certificates. `/sandbox policy` also warns about grants that point to broken symlinks, which can prevent sandboxed commands from starting.
+
+Set `showTimelineTimestamps` in `/settings` to show start times, end times, and elapsed durations on timeline items.
+
+### Sandbox Session Control
+
+`/sandbox` can keep sandboxing enabled for the current session only, without changing your global setting. Sandboxed commands can use `HTTPS_PROXY` and `HTTP_PROXY` for host-rule traffic when no sandbox proxy is configured, and sandboxed git on github.com can use a `GITHUB_TOKEN` supplied through `credentials.envVars`. When sandboxed commands inherit your host proxy settings, `NO_PROXY` and `ALL_PROXY` are honored too.
+
+### Environment Variables for Spawned Processes
+
+Use the `env` setting to define environment variables for every process Copilot starts — shell commands, local LSP and MCP servers, hooks, and extensions — with or without the sandbox enabled. This is a single place to supply values like proxy settings or tool paths instead of configuring each server or hook separately.
+
+When a plugin and a standalone MCP server connect to the same endpoint, the CLI warns you and shows how to disable one of them in `/mcp`.
+
+### Assisted Permissions Guidance
+
+Assisted Permissions are available without enabling experimental mode. In Assisted permission mode, the `assistedApprovalInstructions` setting lets you supply your own guidance to the permission judge, so confirmation decisions reflect your team's norms (for example, which commands are always safe to run). In plan mode, Assisted Permissions asks before actions such as creating a Git branch or installing packages, rather than approving them before you approve the plan. In autopilot, you can ask in a later chat message to retry an automatically denied action once; the retry still goes through permission review.
+
+### Transcript Views and Session Resume
+
+The CLI shows a **concise transcript** by default, folding each run of tool calls into one row. Press `Ctrl+O` to step through collapsed, grouped, and detailed views, or set `timelineExpansion` in `/settings` to pick one permanently. Tool calls that are waiting for approval are shown as such, and sub-agent or tool calls interrupted with `Ctrl+C` appear as cancelled rather than failed. Press `Up` to recall prompts you submitted and then canceled before they were sent.
+
+Terminals that support the Program Resume Protocol (OSC 7577) automatically resume the saved local session when the terminal restarts. You can also enable the **Change session directory** tool in Settings so the agent can move the session's tools to another existing directory mid-session without reloading project configuration.
+
+### Blocking Child Process Launches
+
+Set `COPILOT_ALLOW_PROCESS_SPAWN=0` before starting the CLI to prevent its runtime from launching child processes, including shell commands and Git. Use it for locked-down environments where the CLI should only read and edit. Command hooks can locate scripts next to their hook file through `COPILOT_HOOK_DIR`, even when the global `env` setting defines that variable.
+
+### Shared Code Search Indexing
+
+The `/index` commands manage tgrep code-search indexes. Managed shared indexing is on by default for eligible repositories, so code search across large repos works without manual setup.
 
 ### Memory and Session Import
 
@@ -945,7 +990,7 @@ This section collects settings and behaviors that **changed or were renamed** in
 - **`allowDevToolCaches` was renamed to `allowDevToolAccess`.** If your settings file still sets `allowDevToolCaches`, it is silently ignored — update it to `allowDevToolAccess`.
 - **Sandbox auth settings moved from `sandbox.gitAuth`/`sandbox.ghAuth` to `sandbox.auth.git`/`sandbox.auth.gh`.** There is no automatic migration; the old keys are silently ignored, and SDK requests that still send them are rejected as invalid.
 - **`worktreeBaseRef` now defaults to `HEAD` for all worktree-creation paths.** The `--worktree` startup flag previously defaulted to branching from the remote default branch instead.
-- **Sandbox network isolation on macOS/Linux blocks localhost by default.** Sandboxed commands — including a server the sandboxed command itself starts on `127.0.0.1` — can no longer reach services on your own machine. Turn on **Allow local network** in `/sandbox` if your test suite binds a local port. Linux sandboxing also requires `slirp4netns`, `nsenter`, `iptables`, `ip6tables`, `iptables-restore`, and `ip6tables-restore` on `PATH`.
+- **Sandbox local network access is now allowed by default.** Earlier releases blocked localhost and private-network access from sandboxed commands. Current releases allow it, so commands can reach local services; turn off **Allow local network** in `/sandbox` if you want the stricter isolation. Linux sandboxing also requires `slirp4netns`, `nsenter`, `iptables`, `ip6tables`, `iptables-restore`, and `ip6tables-restore` on `PATH`.
 - **`copilot plugins` lost its cross-kind flags.** The `--kind`, `--scope`, `--mcp`, and `--skill` flags were removed; `copilot plugins list` is now an alias of `copilot plugin list` and reports only plugins. Scripts using `copilot plugins install --skill [--scope project]` should switch to `copilot skill add [--project]`, and scripts reading `.plugins` from `copilot plugins list --json` should expect a flat array instead of the previous `{ plugins, errors }` object.
 - **Auto allow-all mode requires experimental mode.** The previous `AUTO_APPROVAL` environment variable approach was removed in favor of `/experimental on` (or `--experimental`) plus `/allow-all auto`.
 - **Ctrl+D no longer queues messages.** It now uses its default terminal behavior; use **Ctrl+Q** or **Ctrl+Enter** to queue a message instead.

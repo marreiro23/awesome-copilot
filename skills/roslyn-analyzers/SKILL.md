@@ -17,6 +17,7 @@ Use this workflow when adding or changing a Roslyn analyzer, code fix, source ge
 - Respect cancellation where APIs expose a token. Do not retain compilations, operations, syntax trees, symbols, or semantic models in static state.
 - Avoid `InternalsVisibleTo`. Test analyzers through their public `DiagnosticAnalyzer` and `CodeFixProvider` APIs and the Roslyn test harness. A small analyzer helper may be public when direct testing is genuinely useful, but most behavior should be tested end to end.
 - Centralize metadata names and member names instead of propagating magic strings. Use one shared static catalog for fully qualified type names, namespaces, and API member names.
+- Never identify a symbol, including an attribute class, by calling `ToDisplayString()` and comparing the result with a string literal. Resolve an expected named type from the `Compilation` once by metadata name. To resolve a method, property, field, or event, first resolve its containing type, then select the expected member by name and signature. Compare encountered symbols with `SymbolEqualityComparer.Default.Equals(actual, expected)`. When generic substitutions are irrelevant, compare named types, properties, fields, and events by `OriginalDefinition`; compare methods after replacing a reduced extension method with `ReducedFrom ?? method` and then taking `OriginalDefinition`. Normalize both expected and encountered symbols, and inspect type arguments separately when they are part of the match. Display strings are for presentation, not identity, and can vary with formatting, aliases, qualification, nullability, and other context.
 - Document every diagnostic ID. When the repository uses Docfx, put analyzer documentation under its Docfx tree, typically `docfx/analyzers`, and include each page in the relevant table of contents.
 - Set every analyzer assembly's version precisely enough that each commit produces a unique assembly version. When using Nerdbank.GitVersioning, give each analyzer project its own `version.json` with `assemblyVersion.precision` set to `revision` and ensure that repository-wide MSBuild properties do not prevent that file from being discovered.
 - Source generators must implement `IIncrementalGenerator`, not `ISourceGenerator`. Design the provider graph so unchanged inputs remain cached and do not regenerate output.
@@ -26,7 +27,7 @@ Use this workflow when adding or changing a Roslyn analyzer, code fix, source ge
 
 1. Write down examples that must report and near-misses that must not report. Decide the exact diagnostic span and message arguments before implementation.
 2. Determine whether the rule is semantic. Prefer, in order, operation actions, operation-block actions, symbol actions, compilation-start actions that register one of those actions, and finally syntax actions.
-3. Resolve well-known types once in a compilation-start action when needed. If a required type is absent, register no inner action. Compare symbols with `SymbolEqualityComparer.Default`, metadata names, arity, containing type, and signature as appropriate; do not identify APIs by simple method name alone.
+3. Resolve well-known named types once in a compilation-start action with `Compilation.GetTypeByMetadataName` when needed. Resolve expected members from the resulting containing type by name and full signature; `GetTypeByMetadataName` does not resolve methods, properties, fields, or events. If a required type or member is absent, register no inner action. Capture the resolved `ISymbol` in the registered callback and compare encountered symbols with `SymbolEqualityComparer.Default.Equals`. When generic substitutions are irrelevant, normalize both expected and encountered named types, properties, fields, and events with `OriginalDefinition` before comparing them; this includes comparing `AttributeData.AttributeClass` with a resolved generic attribute definition. For methods, normalize each `IMethodSymbol` with `(method.ReducedFrom ?? method).OriginalDefinition` so constructed generic and reduced extension methods match their declaration. Inspect type arguments separately when they matter. Never use `ToDisplayString()` plus a string literal as a substitute for symbol identity. Check metadata names, arity, containing type, and signature as appropriate when selecting members; do not identify APIs by simple method name alone.
 4. Define a stable diagnostic ID and descriptor. Follow repository practices for category, severity, localization, help links, telemetry tags, and release tracking.
 5. Add or update the diagnostic's documentation page and wire the descriptor's `HelpLinkUri` to its published URL.
 6. Report the smallest useful source location. Avoid diagnostics on generated code unless that is intentional.
@@ -421,7 +422,28 @@ public class AvoidBlockingTests
 }
 ```
 
-Use `[|bad code|]` for one diagnostic and named markup such as `{|#0:bad code|}` when diagnostics need distinct descriptors, arguments, or locations. Use explicit `DiagnosticResult` objects for IDs, severities, arguments, and additional locations, but attach them to markup locations where the harness supports it. Hard-coded `WithSpan(line, column, ...)` is a last resort for locations that markup cannot express.
+Never describe an expected diagnostic with hard-coded line/column numbers (`WithSpan(...)`, `WithLocation(line, column)`, `new DiagnosticResult(...).WithSpan(...)`). Mark the span in the source with one of these `Microsoft.CodeAnalysis.Testing` markup forms instead, choosing the simplest that fits. Pick the first form that expresses what the test needs:
+
+- `[|code|]`: the analyzer reports a single diagnostic ID and nothing beyond the span needs asserting. No `DiagnosticResult` is needed; the verifier infers the diagnostic from the analyzer's only supported descriptor.
+- `{|DiagnosticId:code|}` (for example `{|CA2000:new Foo()|}`): the analyzer can report multiple IDs, or compiler diagnostics (such as `CS0103`) are expected, and only the ID and span matter. The ID in the markup is the assertion; no `DiagnosticResult` is needed.
+- `{|#0:code|}`: the diagnostic needs more than an ID and span (message arguments, severity, a specific descriptor, or additional locations). The marker only labels the location; pass a hand-authored `DiagnosticResult` with `.WithLocation(0)` (the integer key from `#0`) to `VerifyAnalyzerAsync`/`VerifyCodeFixAsync` or add it to `test.ExpectedDiagnostics`.
+
+```csharp
+await Verify.VerifyAnalyzerAsync(
+    /* lang=c#-test */ """
+    class C { void M() => {|#0:Old()|}; void Old() { } }
+    """,
+    Verify.Diagnostic(AvoidOldAnalyzer.Rule).WithLocation(0).WithArguments("Old"));
+```
+
+Relevant `DiagnosticResult` members:
+
+- `WithLocation(int markupKey)`: binds to the `{|#n:...|}` span. Calling it again on the same result adds additional locations (for example related symbols), in order.
+- An indexed marker only labels a location and does not create an expected diagnostic; pair each marker intended for validation with a `DiagnosticResult` using `WithLocation(n)`, or the span is never checked. When a code fix test's `fixedSource` still contains the diagnostic, add the same result to `FixedState.ExpectedDiagnostics`.
+- Markup keys are resolved across every file in the test state, so `WithLocation(int markupKey)` also works for `{|#n:...|}` markers placed in additional `TestState.Sources` or `AdditionalFiles`; use a distinct key per marker.
+- `WithArguments(params object[])`, `WithMessage(string)`, `WithMessageFormat(LocalizableString)`, `WithSeverity(DiagnosticSeverity)`, `WithIsSuppressed(bool)`, `WithOptions(...)`: assert the remaining diagnostic details.
+- `DiagnosticResult.CompilerError(string id)` and `DiagnosticResult.CompilerWarning(string id)`: expected compiler diagnostics, combined with `{|#n:...|}`.
+- Markup forms can be mixed in one test: `[|...|]` for the analyzer's own diagnostic and `{|CS0168:...|}` for an expected compiler diagnostic, for instance.
 
 If there is no code fix:
 
@@ -467,6 +489,7 @@ A separate `Product.Analyzers` package is also valid. In that model, the main li
 - Shipping analyzer, source-generator, and code-fix projects set `IsAnalyzerCompatibilityProject`, conditionally import a dedicated `Directory.Packages.Analyzers.props`, and retain XML comments explaining the compatibility baseline and override mechanism.
 - Renovate or Dependabot cannot automatically advance that baseline at any SemVer level: patch, minor, or major.
 - API/type/member names come from a shared catalog rather than scattered literals.
+- Symbol and attribute matching resolves expected named types from the compilation and expected members from their containing types by name and signature. When generic substitutions are irrelevant, it normalizes both expected and encountered named types, properties, fields, and events with `OriginalDefinition`, and methods with `(method.ReducedFrom ?? method).OriginalDefinition`, then uses `SymbolEqualityComparer.Default`; it inspects relevant type arguments separately and never compares `ToDisplayString()` output with a literal.
 - Every diagnostic ID has a documentation page, is present in site navigation, and has a `HelpLinkUri` matching the published URL.
 - Every analyzer project produces a unique assembly version per commit; with Nerdbank.GitVersioning, its local `version.json` uses revision precision and any shared `GitVersionBaseDirectory` is overridden correctly.
 - Tests use inline markup where possible and cover positive and negative behavior.

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import remarkGithubAdmonitionsToDirectives from "remark-github-admonitions-to-directives";
 import pagefindResources from "./src/integrations/pagefind-resources";
+import { workshopRedirects } from "./src/lib/copilot-workshops-redirects.mjs";
 
 // The contributor count is read from the repo's all-contributors manifest at
 // build time and inlined as a literal into both the server render and the
@@ -80,27 +81,18 @@ export default defineConfig({
     },
   },
   // English is served at the site root (no locale prefix), preserving all
-  // existing URLs. Additional locales are served under a locale prefix
-  // (e.g. /es-es/…) and fall back to the English page when a translation does
-  // not yet exist. These keys match the locale directory names used by mirrored
-  // Learning Hub course content (website/src/content/docs/<locale>/…).
+  // existing URLs. Localized routes are generated explicitly from translated
+  // Learning Hub content; do not configure a global English fallback here.
   i18n: {
     defaultLocale: "en",
     locales: ["en", "es-es", "ja-jp", "ko-kr", "pt-br", "zh-cn"],
     routing: {
       prefixDefaultLocale: false,
-      fallbackType: "rewrite",
-    },
-    fallback: {
-      "es-es": "en",
-      "ja-jp": "en",
-      "ko-kr": "en",
-      "pt-br": "en",
-      "zh-cn": "en",
     },
   },
   integrations: [react(), sitemap(), pagefindResources()],
   redirects: {
+    ...workshopRedirects,
     "/samples/": "/learning-hub/cookbook/",
     "/hooks/": "https://github.com/github/awesome-copilot/tree/main/hooks",
     "/workflows/": "https://github.com/github/awesome-copilot/tree/main/workflows",

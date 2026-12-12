@@ -1,7 +1,7 @@
 ---
 description: 'An agent that helps plan and execute multi-file changes by identifying relevant context and dependencies'
 model: 'GPT-5'
-tools: [vscode, execute, read, agent, antfu.slidev/getActiveSlide, antfu.slidev/getSlideContent, antfu.slidev/getAllSlideTitles, antfu.slidev/findSlideNoByTitle, antfu.slidev/listEntries, antfu.slidev/getPreviewPort, antfu.slidev/chooseEntry, MermaidChart.vscode-mermaid-chart/get_syntax_docs, MermaidChart.vscode-mermaid-chart/mermaid-diagram-validator, MermaidChart.vscode-mermaid-chart/mermaid-diagram-preview, ms-python.python/getPythonEnvironmentInfo, ms-python.python/getPythonExecutableCommand, ms-python.python/installPythonPackage, ms-python.python/configurePythonEnvironment, System-Sciences.vllm-copilot/vllmModelSchema, edit, search, web, 'github/*', 'postgresql-mcp/*', 'pylance-mcp-server/*', browser, 'huggingface/hf-mcp-server/*', 'io.draw/mcp/*', 'github/*', 'io.github.hashicorp/terraform-mcp-server/*', 'io.github.upstash/context7/*', 'io.github.vercel/next-devtools-mcp/*', 'io.github.wonderwhy-er/desktop-commander/*', 'microsoft/markitdown/*', 'playwright/*', 'microsoftdocs/mcp/*', 'nuxt/*', 'microsoft-learn/*', todo]
+tools: ['search/codebase', 'search/usages', 'read/problems', 'read/readFile', 'edit/editFiles', 'execute/runInTerminal', 'execute/getTerminalOutput', 'web/fetch']
 name: 'Context Architect'
 ---
 
