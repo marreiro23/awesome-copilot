@@ -271,6 +271,7 @@ The agent can then query your database, analyze query plans, and suggest optimiz
 | Complex reasoning, analysis | Claude Sonnet 4 |
 | Code generation, tool-driven agentic work | GPT-5.6 |
 | Code generation, refactoring | GPT-4.1 |
+| Voice input and multimodal tasks | GPT-6.3 Astra |
 | Code-specialized tasks, large context | kimi-k2.7-code, kimi-k3 |
 | Quick analysis, simple tasks | Claude Haiku or GPT-4.1-mini |
 | Large codebase understanding | Models with larger context windows |

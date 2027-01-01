@@ -329,6 +329,8 @@ GitHub Copilot CLI supports **Open Plugin Spec v1** plugin manifests, in additio
 
 That standard has since matured: on August 6, 2026, [**Agent Plugins 1.0**](https://agent-plugins.org/) launched as the open, cross-tool specification for this portable packaging format, with VS Code adopting it alongside Copilot CLI. A plugin that follows the standard is just a directory containing a `plugin.json` manifest, skills under `skills/`, and MCP server configuration in `mcp.json` — no per-tool repackaging required. VS Code and Copilot CLI both read the portable parts of the package, and each also reads its own tool-specific components from a dedicated namespace (for example, `com.github.copilot/` for Copilot-specific agents, hooks, and canvas extensions). A client that doesn't recognize a given namespace simply ignores it, so one plugin package can stay portable while still bringing custom agents, slash commands, and hooks to every tool that supports the namespace.
 
+**Agent Plugins 1.1** extends the standard with **portable hooks and skills** and **MCP profiles**. Portable hooks and skills let a plugin bundle hooks and skill definitions that work across any Agent Plugins-compatible tool without requiring a tool-specific namespace. MCP profiles let a plugin declare multiple named server configurations (for example, `development` vs `production`) so users can switch between setups without editing config files manually. Copilot CLI supports Agent Plugins 1.1 from v1.0.128 onwards.
+
 ### What This Means for You
 
 If you encounter a plugin from the broader AI ecosystem (outside GitHub's own marketplace) that ships with an Agent Plugins / Open Plugin Spec manifest, you can install it directly:

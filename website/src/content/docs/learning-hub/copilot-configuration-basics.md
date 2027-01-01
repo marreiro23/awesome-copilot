@@ -207,6 +207,28 @@ In addition to repository-level skills, GitHub Copilot CLI supports **personal s
 
 The `~/.agents/skills/` path aligns with the VS Code GitHub Copilot for Azure extension's default skill discovery path, while `~/.copilot/skills/` matches the Copilot CLI configuration directory. Both are supported for personal skills.
 
+### Project-Scoped `.copilot/` Directory
+
+In addition to `.github/skills/` and user-level directories, you can place skills and MCP server config in a `.copilot/` folder at the project root. In trusted workspaces, Copilot CLI also loads:
+
+- `.copilot/skills/` — project skills (loaded alongside `.github/skills/`)
+- `.copilot/mcp-config.json` — project MCP server configuration (loaded alongside `.mcp.json` and `.github/mcp.json`)
+
+```
+my-project/
+├── .github/
+│   └── skills/                   ← standard team skills
+└── .copilot/
+    ├── skills/                   ← alternative project skills location
+    │   └── my-tool/
+    │       └── SKILL.md
+    └── mcp-config.json           ← alternative project MCP config
+```
+
+This provides a convenient alternative for projects where you want to keep Copilot configuration in a dedicated folder rather than mixing it into `.github/`.
+
+> **Trust requirement**: `.copilot/` configuration is only loaded in trusted workspaces, consistent with how `.github/copilot/settings.json` and other repository-level overrides work.
+
 ### Pinning Model and Effort via `.github/copilot/settings.json`
 
 A **trusted repository** can pin the model, reasoning effort level, and context tier for all sessions working in that repository by adding a `.github/copilot/settings.json` file. This is a team governance feature that ensures everyone uses a consistent model configuration without relying on individual user settings:
@@ -469,6 +491,23 @@ The model picker opens in a **full-screen view** with inline reasoning effort ad
 
 When you leave plan mode, the CLI automatically reverts to your session model. This pairing works well with repository model pinning — you can enforce a high-quality model for implementation while allowing a lighter model during exploration and planning.
 
+**Reasoning summaries**: For models that use extended thinking, the `reasoningSummary` setting lets you choose how much of the model's reasoning process is surfaced in the UI. Set it in your config or `/settings`:
+
+```json
+{
+  "reasoningSummary": "concise"
+}
+```
+
+| Value | Behavior |
+|-------|----------|
+| `auto` | The CLI chooses summary verbosity based on the model (default) |
+| `concise` | Brief summaries of reasoning steps |
+| `detailed` | Full reasoning output |
+| `none` | No reasoning summaries shown |
+
+This is useful for balancing transparency against output length, especially in long agentic sessions where detailed reasoning can be noisy.
+
 ### CLI Session Commands
 
 The `/settings` command opens an interactive dialog to browse and edit all user settings in one place. Use it to discover available settings, toggle options, and update values without manually editing your config file:
@@ -515,6 +554,19 @@ You can also name a session at startup with the `--name` flag, and resume it by 
 ```bash
 copilot --name "auth-refactor"          # start a session with a given name
 copilot --resume="auth-refactor"        # resume that session by name
+```
+
+Use `copilot --resume-all` to reopen all the sessions you had loaded when you last quit in the current folder. This restores your entire workspace context in one step — useful when you return to a project with multiple active sessions:
+
+```bash
+copilot --resume-all
+```
+
+Use `copilot sessions list` to list local or remote sessions without opening the interactive CLI. The `--json` flag produces machine-readable output for scripts and automation:
+
+```bash
+copilot sessions list           # list sessions interactively
+copilot sessions list --json    # JSON output for scripts
 ```
 
 The `/session delete` command removes sessions you no longer need:
